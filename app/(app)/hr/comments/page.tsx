@@ -15,7 +15,7 @@ import {
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { db, firebaseReady } from "@/lib/firebase/client";
 import { useAuth } from "@/lib/firebase/auth-context";
-import { PageHeader, FormField, inputCls } from "@/components/data-table";
+import { DataTable, PageHeader, FormField, inputCls } from "@/components/data-table";
 import { consolidateComments } from "@/lib/comment-analysis";
 import { loadReleasedDepartmentResults } from "@/lib/firebase/department-results";
 import { formatSubjectLabel } from "@/lib/utils";
@@ -236,36 +236,20 @@ export default function HrCommentsPage() {
           <section aria-labelledby="comment-list-title">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 id="comment-list-title" className="text-sm font-semibold">Written feedback</h2>
-              <span className="text-xs text-slate-500">{comments.length} shown</span>
+              <span className="text-xs text-slate-500">{comments.length} comments</span>
             </div>
-            {comments.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500 dark:border-slate-700">
-                No anonymous comments match these filters.
-              </div>
-            ) : (
-              <div className="grid gap-3 lg:grid-cols-2">
-                {comments.slice(0, 100).map((comment, index) => (
-                  <motion.article
-                    key={comment.id}
-                    initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, delay: reduceMotion ? 0 : Math.min(index * 0.025, 0.3) }}
-                    className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-                  >
-                    <div className="flex items-start gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-                        <MessageSquareText className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="leading-6 text-slate-800 dark:text-slate-200">{comment.text}</p>
-                        <p className="mt-3 text-xs font-medium text-slate-600 dark:text-slate-300">{comment.teacher}</p>
-                        <p className="mt-0.5 text-xs text-slate-500">{comment.subject} / {comment.period}</p>
-                      </div>
-                    </div>
-                  </motion.article>
-                ))}
-              </div>
-            )}
+            <DataTable
+              key={JSON.stringify(filter)}
+              label="Written feedback"
+              rows={comments}
+              empty="No anonymous comments match these filters."
+              columns={[
+                {key:"teacher",label:"Teacher",className:"min-w-[12rem]"},
+                {key:"subject",label:"Subject",className:"min-w-[12rem]"},
+                {key:"period",label:"Period",className:"min-w-[12rem]"},
+                {key:"text",label:"Anonymous comment",className:"min-w-[20rem] max-w-[36rem]",render:(row)=><p className="whitespace-pre-wrap break-words">{row.text}</p>}
+              ]}
+            />
           </section>
         </div>
       )}

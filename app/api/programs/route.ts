@@ -117,6 +117,7 @@ export async function DELETE(request: Request) {
       announcements,
       teachers,
       assignments,
+      setups,
     ] = await Promise.all([
       adminDb.collection("users").where("programId", "==", id).get(),
       adminDb.collection("studentRegistry").where("programId", "==", id).get(),
@@ -140,6 +141,7 @@ export async function DELETE(request: Request) {
         "array-contains",
         id
       ).get(),
+      adminDb.collection("teacherAssignmentSetups").where("programId", "==", id).get(),
     ]);
     if (
       !students.empty
@@ -148,6 +150,7 @@ export async function DELETE(request: Request) {
       || !announcements.empty
       || !teachers.empty
       || !assignments.empty
+      || !setups.empty
     ) {
       throw new ApiError(
         409,

@@ -61,7 +61,7 @@ flowchart LR
 ## Administrator CRUD Rules
 
 - Departments, programs, subjects, questions, forms, periods, teachers, and assignments support administrative management.
-- Teacher edits synchronize non-closed assignments with the latest program, year-level, section, subject, and status scope.
+- Teacher edits synchronize non-closed legacy assignments with the latest teacher scope. Setup-based assignments retain their saved program, year-level, and section scope.
 - Existing assignments can be edited to change their selected students.
 - A teacher with evaluation history should be marked inactive instead of deleted.
 - An assignment with submissions cannot be deleted.
@@ -110,6 +110,29 @@ flowchart TD
 ```
 
 # 4. Assignment Visibility Decision
+
+## Saved Setup and Bulk Assignment
+
+```mermaid
+flowchart TD
+    A[Administrator opens Assignment setup] --> B[Select teacher, configured subject, semester and academic year]
+    B --> C[Set expected students, program, year level and section]
+    C --> D[Save independent teacher-class setup]
+    D --> E[Open Bulk assign and select evaluation period]
+    E --> F[Match saved setups to semester and academic year]
+    F --> G[Filter by configured program, year and section]
+    G --> H[Select setups and review matching active student accounts]
+    H --> I{Roster confirmed?}
+    I -- No --> H
+    I -- Yes --> J[Server revalidates setup version, scope, period and student roster]
+    J --> K{Valid and not already assigned?}
+    K -- No --> L[Refresh, correct or review again]
+    L --> H
+    K -- Yes --> M[Create assignments atomically with saved class scopes]
+    M --> N[Linked students evaluate when period is open]
+```
+
+Expected students is a planning total, not a cap on the linked roster. If 4 of 200 expected students complete evaluations, 196 remain pending. Only real registered account UIDs are linked. Future registrations join matching non-closed class assignments automatically. Setup changes and deletions do not rewrite existing evaluations or their saved scope.
 
 ```mermaid
 flowchart LR

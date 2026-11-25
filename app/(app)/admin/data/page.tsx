@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginatedTable } from "@/components/paginated-table";
+
 import * as React from "react";
 import {
   DatabaseBackup,
@@ -135,8 +137,9 @@ export default function AdminDataPage() {
         }
       />
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <table className="w-full min-w-[780px] text-sm">
+      <PaginatedTable rows={backups} label="Backups" loading={loading} className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+{(pageRows) => (
+<table className="w-full min-w-[780px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/60">
             <tr>
               <th className="px-4 py-3">Created</th>
@@ -151,7 +154,7 @@ export default function AdminDataPage() {
               <tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">Loading backups...</td></tr>
             ) : backups.length === 0 ? (
               <tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">No backups yet.</td></tr>
-            ) : backups.map((backup) => (
+            ) : pageRows.map((backup) => (
               <tr key={backup.id}>
                 <td className="px-4 py-3">
                   <p className="font-medium">{fmtDateTime(backup.createdAt)}</p>
@@ -175,7 +178,8 @@ export default function AdminDataPage() {
             ))}
           </tbody>
         </table>
-      </div>
+)}
+</PaginatedTable>
     </div>
   );
 }

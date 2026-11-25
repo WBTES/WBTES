@@ -247,7 +247,7 @@ function validateStudentScope(
   if (
     assignment.sections?.length
     && !assignment.sections.some(
-      (section) => section.toLowerCase() === profile.section?.toLowerCase()
+      (section) => section.trim().toLowerCase() === profile.section?.trim().toLowerCase()
     )
   ) {
     throw new ApiError(403, "This evaluation is outside your section.");

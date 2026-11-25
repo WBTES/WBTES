@@ -25,6 +25,7 @@ import {
 } from "recharts";
 import type { FeedbackType, WeightedFeedbackGroup } from "@/lib/types";
 import type { TeacherEvaluationReportData } from "@/lib/reports";
+import { TableScroll } from "@/components/paginated-table";
 
 const feedbackTone: Record<FeedbackType, {
   accent: string;
@@ -146,7 +147,7 @@ export function TeacherEvaluationReport({
         </ReportSection>
 
         <ReportSection title="Student comment summary">
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <TableScroll label="Comment summary" className="rounded-lg border border-slate-200 dark:border-slate-800">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800/70">
                 <tr>
@@ -169,7 +170,7 @@ export function TeacherEvaluationReport({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
           <p className="mt-3 text-xs leading-5 text-slate-500">
             Automatic tally groups similar feedback and applies the school weighting factor of {(report.weightedCommentAnalysis.weightingFactor * 100).toFixed(0)}%, rounded up.
           </p>

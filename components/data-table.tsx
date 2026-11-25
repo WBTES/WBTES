@@ -4,6 +4,8 @@ import * as React from "react";
 import { Pencil, Trash2, Plus, Search, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { Pagination, usePagination } from "@/components/pagination";
+import { TableScroll } from "@/components/paginated-table";
 
 type Column<T> = {
   key: keyof T | string;
@@ -20,6 +22,7 @@ export function DataTable<T>({
   empty = "No records yet",
   searchKeys = [],
   getId,
+  label = "Records",
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -28,6 +31,7 @@ export function DataTable<T>({
   empty?: string;
   searchKeys?: (keyof T)[];
   getId?: (row: T) => string;
+  label?: string;
 }) {
   const [q, setQ] = React.useState("");
   const filtered = React.useMemo(() => {
@@ -37,15 +41,17 @@ export function DataTable<T>({
       searchKeys.some((k) => String(r[k] ?? "").toLowerCase().includes(ql))
     );
   }, [q, rows, searchKeys]);
+  const pagination = usePagination(filtered, q);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <div className="w-full min-w-0 max-w-full overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       {searchKeys.length > 0 && (
         <div className="border-b border-slate-200 p-3 dark:border-slate-800">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={q}
+              aria-label={`Search ${label.toLowerCase()}`}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search..."
               className="w-full rounded-full border border-slate-200 bg-white py-2 pl-10 pr-4 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-800 dark:bg-slate-900"
@@ -53,8 +59,8 @@ export function DataTable<T>({
           </div>
         </div>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-max min-w-full text-sm">
+      <TableScroll label={label}>
+        <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-slate-50 dark:bg-slate-800/50">
             <tr>
               {columns.map((c) => (
@@ -71,15 +77,15 @@ export function DataTable<T>({
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={columns.length + 1} className="px-4 py-10 text-center text-sm text-slate-500">
+                <td colSpan={columns.length + (onEdit || onDelete ? 1 : 0)} className="px-4 py-10 text-center text-sm text-slate-500">
                   {empty}
                 </td>
               </tr>
             ) : (
-              filtered.map((row, idx) => (
-                <tr key={getId ? getId(row) : ((row as Record<string, unknown>).id as string) ?? idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+              pagination.rows.map((row, idx) => (
+                <tr key={getId ? getId(row) : ((row as Record<string, unknown>).id as string) ?? pagination.startIndex + idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
                   {columns.map((c) => (
-                    <td key={String(c.key)} className={cn("px-4 py-3", c.className)}>
+                    <td key={String(c.key)} className={cn("max-w-[28rem] whitespace-normal break-words px-4 py-3", c.className)}>
                       {c.render ? c.render(row) : String((row as Record<string, unknown>)[c.key as string] ?? "")}
                     </td>
                   ))}
@@ -114,7 +120,8 @@ export function DataTable<T>({
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
+      <Pagination pagination={pagination} label={label} />
     </div>
   );
 }

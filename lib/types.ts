@@ -155,7 +155,25 @@ export interface TeacherAssignment {
   yearLevels?: string[];
   sections?: string[];
   periodId: string;
+  setupId?: string;
+  targetStudentCount?: number;
   createdAt: number;
+}
+
+export interface TeacherAssignmentSetup {
+  id: string;
+  teacherId: string;
+  subjectId: string;
+  departmentId: string;
+  semester: EvaluationPeriod["semester"];
+  academicYear: string;
+  programId: string;
+  yearLevel: string;
+  section: string;
+  expectedStudents: number;
+  active: boolean;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface DepartmentTeacherProgress {

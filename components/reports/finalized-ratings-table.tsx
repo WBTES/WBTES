@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { TableScroll } from "@/components/paginated-table";
 import type { ReportRating } from "@/lib/report-ratings";
 import type { Department, EvaluationPeriod, Subject, Teacher } from "@/lib/types";
 
@@ -32,7 +33,7 @@ export function FinalizedRatingsTable({ ratings, teachers, subjects, periods, de
   const visible = sorted.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   return <section aria-label="Finalized ratings" className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-    <div className="overflow-x-auto">
+    <TableScroll label="Finalized ratings">
       <table className="w-full min-w-[820px] text-sm">
         <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
           <tr>
@@ -60,7 +61,7 @@ export function FinalizedRatingsTable({ ratings, teachers, subjects, periods, de
               </tr>)}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
     {!loading && sorted.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
       <span>{ratings.reduce((sum, row) => sum + row.responses, 0)} finalized responses</span>
       <div className="flex flex-wrap items-center gap-2">

@@ -4,6 +4,7 @@ import * as React from "react";
 import { Plus } from "lucide-react";
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, query, orderBy, where, getDocs } from "firebase/firestore";
 import { db, firebaseReady } from "@/lib/firebase/client";
+import { assertNoSavedAssignmentSetups } from "@/lib/firebase/assignment-setup-dependencies";
 import { DataTable, PageHeader, Modal, FormField, inputCls } from "@/components/data-table";
 import type { Subject, Department } from "@/lib/types";
 import { recordActivity } from "@/lib/authenticated-fetch";
@@ -71,6 +72,7 @@ export default function AdminSubjectsPage() {
 
   const onDelete = async (s: Subject) => {
     try {
+      await assertNoSavedAssignmentSetups("subjectId", s.id);
       const [assignments, evaluations, reports] = await Promise.all([
         getDocs(query(collection(db, "teacherAssignments"), where("subjectId", "==", s.id))),
         getDocs(query(collection(db, "evaluations"), where("subjectId", "==", s.id))),

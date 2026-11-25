@@ -97,3 +97,11 @@
 /* Hide scrollbar for horizontal scrollers */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+.dashboard-table-scroll { scrollbar-gutter: stable; scrollbar-width: auto; scrollbar-color: #64748b #e2e8f0; }
+.dark .dashboard-table-scroll { scrollbar-color: #64748b #1e293b; }
+.dashboard-table-scroll::-webkit-scrollbar { width: 12px; height: 12px; }
+.dashboard-table-scroll::-webkit-scrollbar-track { background: #e2e8f0; }
+.dark .dashboard-table-scroll::-webkit-scrollbar-track { background: #1e293b; }
+.dashboard-table-scroll::-webkit-scrollbar-thumb { background: #64748b; border: 3px solid #e2e8f0; border-radius: 6px; }
+.dark .dashboard-table-scroll::-webkit-scrollbar-thumb { border-color: #1e293b; }

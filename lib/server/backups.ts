@@ -16,6 +16,7 @@ const BACKUP_COLLECTIONS = [
   "evaluationForms",
   "evaluationPeriods",
   "teacherAssignments",
+  "teacherAssignmentSetups",
   "evaluations",
   "evaluationCompletions",
   "announcements",

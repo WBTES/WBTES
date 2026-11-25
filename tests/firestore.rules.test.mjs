@@ -299,6 +299,15 @@ describe("HR Firestore access", () => {
     }
   });
 
+  it("keeps saved assignment setups behind administrator server routes", async () => {
+    for (const [uid, role] of [["admin", "admin"], ["hr-a", "hr"], ["head-a", "department_head"], ["student-a", "student"]]) {
+      const db = authenticatedDb(uid, role);
+      await assertFails(getDoc(doc(db, "teacherAssignmentSetups", "private")));
+      await assertFails(getDocs(collection(db, "teacherAssignmentSetups")));
+      await assertFails(setDoc(doc(db, "teacherAssignmentSetups", "forged"), { teacherId: "teacher-a" }));
+    }
+  });
+
   it("students sharing a contact email can access only their own UID's records", async () => {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();

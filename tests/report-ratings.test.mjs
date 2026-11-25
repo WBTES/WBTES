@@ -16,7 +16,12 @@ function loadModule(path, dependencies = {}) {
 const { groupReportRatings } = loadModule("lib/report-ratings.ts");
 const results = loadModule("lib/evaluation-results.ts");
 const { buildAnalytics } = loadModule("lib/analytics.ts", { "./evaluation-results": results, "./report-participation": loadModule("lib/report-participation.ts") });
-const { FinalizedRatingsTable } = loadModule("components/reports/finalized-ratings-table.tsx");
+const pagination = loadModule("components/pagination.tsx", { "@/lib/pagination": loadModule("lib/pagination.ts") });
+const tableScroll = loadModule("components/paginated-table.tsx", {
+  "@/components/pagination": pagination,
+  "@/lib/utils": loadModule("lib/utils.ts"),
+});
+const { FinalizedRatingsTable } = loadModule("components/reports/finalized-ratings-table.tsx", { "@/components/paginated-table": tableScroll });
 const programs = [{ id: "bsit", code: "BSIT", departmentId: "cabait" }];
 const scope = { teacherId: "eulalia", subjectId: "cap102", departmentId: "cabait", programId: "bsit", course: "BSIT", yearLevel: "4th", periodId: "p" };
 function fixture() {

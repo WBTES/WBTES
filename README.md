@@ -23,8 +23,13 @@ WBTE is a role-based teacher evaluation application for students, HR, department
 - Questions support rating scales, multiple choice, open text, categories, ordering, active status, endpoint labels, and Program targeting.
 - Schedules contain semester, academic year, form/questions, start and end date/time, and draft, scheduled, open, or closed status.
 - Assignments enforce teacher subject, department, Program, year-level, and section scope.
+- In Assignments > Assignment setup, administrators save one teacher/subject/class configuration per semester and academic year, including an expected class size.
+- Bulk assign filters those saved setups to the selected evaluation period. Each selected setup requires review of the matching registered student roster before creation.
+- Expected class size never limits which matching accounts are linked. The stored target is at least the registered roster size; unregistered expected students are not invented as accounts.
+- Server transactions reject stale reviews, closed periods, invalid subjects, and overlapping assignments. Retries cannot create the same setup/period twice.
+- Editing or deleting a setup does not rewrite existing evaluations. Later student registration and teacher synchronization retain each generated assignment's saved class scope.
 - Students can search and select one or more eligible teachers.
-- One response is allowed per teacher and period.
+- One response is allowed per assigned teacher, subject, and evaluation period.
 - Ratings and comments are written to anonymous `evaluations` documents.
 - Student identity is stored separately in `evaluationCompletions` only for completion monitoring and receipts.
 

@@ -2,7 +2,7 @@ import "server-only";
 
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
-import { studentMatchesTeacherScope } from "@/lib/assignment-scope";
+import { studentMatchesAssignmentScope } from "@/lib/assignment-scope";
 import { effectivePeriodStatus } from "@/lib/periods";
 import type {
   AppUser,
@@ -28,9 +28,6 @@ export async function synchronizeTeacherAssignments(teacherId: string) {
   })) as AppUser[];
   const activeProgramIds = new Set(programSnapshot.docs.map((item) => item.id));
   const periods = periodMap(periodSnapshot.docs);
-  const eligibleStudentIds = students
-    .filter((student) => studentMatchesTeacherScope(student, teacher, activeProgramIds))
-    .map((student) => student.uid);
 
   let assignmentsUpdated = 0;
   let studentLinks = 0;
@@ -47,16 +44,21 @@ export async function synchronizeTeacherAssignments(teacherId: string) {
       .map((item) => String(item.data().studentId ?? ""))
       .filter(Boolean);
     const subjectIsAssigned = teacher.subjectIds?.includes(assignment.subjectId) === true;
+    const eligibleStudentIds = students
+      .filter((student) => studentMatchesAssignmentScope(student, teacher, assignment, activeProgramIds))
+      .map((student) => student.uid);
     const studentIds = [...new Set([
       ...(subjectIsAssigned ? eligibleStudentIds : []),
       ...completedStudentIds,
     ])];
 
     writer.update(assignmentDocument.ref, {
-      departmentId: teacher.departmentId,
-      programIds: teacher.programIds ?? [],
-      yearLevels: teacher.yearLevels ?? [],
-      sections: teacher.sections ?? [],
+      ...(assignment.setupId ? {} : {
+        departmentId: teacher.departmentId,
+        programIds: teacher.programIds ?? [],
+        yearLevels: teacher.yearLevels ?? [],
+        sections: teacher.sections ?? [],
+      }),
       studentIds,
       updatedAt: Date.now(),
     });
@@ -97,7 +99,7 @@ export async function synchronizeStudentAssignments(student: AppUser) {
     if (!teacher) return;
     const subjectIsAssigned = teacher.subjectIds?.includes(assignment.subjectId) === true;
     const eligible = subjectIsAssigned
-      && studentMatchesTeacherScope(student, teacher, activeProgramIds);
+      && studentMatchesAssignmentScope(student, teacher, assignment, activeProgramIds);
     const studentIds = Array.isArray(assignment.studentIds) ? assignment.studentIds : [];
     const included = studentIds.includes(student.uid);
     const completed = completedAssignmentIds.has(assignmentDocument.id);

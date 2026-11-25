@@ -24,6 +24,7 @@ export async function PATCH(request: Request) {
     if (assignment.subjectId === subjectId) {
       return NextResponse.json({ ok: true, recordsUpdated: 0 });
     }
+    if (assignment.setupId) throw new ApiError(409, "Setup-based assignments keep their saved subject. Create a corrected setup for a new assignment instead of rewriting its history.");
 
     const [teacherSnapshot, subjectSnapshot, teacherAssignments] = await Promise.all([
       adminDb.collection("teachers").doc(assignment.teacherId).get(),

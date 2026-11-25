@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginatedTable } from "@/components/paginated-table";
+
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,7 +26,6 @@ import {
   query,
   updateDoc,
   where,
-  writeBatch,
 } from "firebase/firestore";
 
 import { db, firebaseReady } from "@/lib/firebase/client";
@@ -54,6 +55,9 @@ import type {
 import toast from "react-hot-toast";
 import { fmtDateTime } from "@/lib/utils-extras";
 import { formatSubjectLabel } from "@/lib/utils";
+import { AssignmentWorkflow } from "@/components/admin/assignment-workflow";
+import { studentMatchesAssignmentScope } from "@/lib/assignment-scope";
+import { effectivePeriodStatus } from "@/lib/periods";
 
 type Assignment = TeacherAssignment & {
   targetStudentCount?: number;
@@ -82,7 +86,6 @@ export default function AdminAssignmentsPage() {
     React.useState<EvaluationCompletion[]>([]);
 
   const [open, setOpen] = React.useState(false);
-  const [bulkOpen, setBulkOpen] = React.useState(false);
   const [progressAssignment, setProgressAssignment] =
     React.useState<Assignment | null>(null);
   const [editingAssignment, setEditingAssignment] =
@@ -92,7 +95,6 @@ export default function AdminAssignmentsPage() {
     React.useState<Set<string>>(new Set());
 
   const [loading, setLoading] = React.useState(false);
-  const [bulkLoading, setBulkLoading] = React.useState(false);
 
   const [form, setForm] = React.useState<AssignmentForm>({
     teacherId: "",
@@ -102,13 +104,6 @@ export default function AdminAssignmentsPage() {
     expectedStudentCount: 1,
   });
 
-  const [bulkPeriodId, setBulkPeriodId] = React.useState("");
-  const [bulkTeacherIds, setBulkTeacherIds] =
-    React.useState<Set<string>>(new Set());
-  const [bulkSubjectIds, setBulkSubjectIds] =
-    React.useState<Record<string, string>>({});
-  const [bulkExpectedCounts, setBulkExpectedCounts] =
-    React.useState<Record<string, number>>({});
 
   /* ============================================================
      REAL-TIME FIRESTORE LISTENERS
@@ -363,7 +358,8 @@ export default function AdminAssignmentsPage() {
   const scopedStudents = eligibleStudents(
     form.teacherId,
     form.subjectId
-  );
+  ).filter((student) => !editingAssignment?.setupId || (selectedTeacher
+    && studentMatchesAssignmentScope(student, selectedTeacher, editingAssignment)));
 
   /* ============================================================
      COMPLETION COUNTS
@@ -398,7 +394,7 @@ export default function AdminAssignmentsPage() {
       
       return Math.max(
         0,
-        teacherExpected > 0 ? teacherExpected : fallbackTarget,
+        fallbackTarget > 0 ? fallbackTarget : teacherExpected,
         assignment.studentIds.length,
         completedIdsForAssignment(assignment.id).size
       );
@@ -473,7 +469,7 @@ export default function AdminAssignmentsPage() {
 
       const savedExpected = Math.max(
         1,
-        teacherExpected > 0 ? teacherExpected : Number(assignment.targetStudentCount) || 0,
+        Number(assignment.targetStudentCount) || teacherExpected || 0,
         assignment.studentIds.length,
         completed.size
       );
@@ -528,6 +524,7 @@ export default function AdminAssignmentsPage() {
       if (!period) {
         throw new Error("Please select an evaluation period.");
       }
+      if (effectivePeriodStatus(period) === "closed") throw new Error("Closed or expired periods cannot be changed.");
 
       if (
         teacher.departmentId !== subject.departmentId ||
@@ -543,7 +540,7 @@ export default function AdminAssignmentsPage() {
         : new Set<string>();
 
       const allowedIds = new Set(
-        eligibleStudents(teacher.id, subject.id).map(
+        scopedStudents.map(
           (student) => student.uid
         )
       );
@@ -569,14 +566,14 @@ export default function AdminAssignmentsPage() {
 
       const expectedStudentCount = editingAssignment
         ? Math.max(
-            teacherExpected > 0 ? teacherExpected : Number(editingAssignment.targetStudentCount) || 0,
+            Number(editingAssignment.targetStudentCount) || teacherExpected || 0,
             studentIds.length,
             completed.size,
             1
           )
         : Math.max(
             1,
-            teacherExpected > 0 ? teacherExpected : Number(form.expectedStudentCount) || 0,
+            Number(form.expectedStudentCount) || 0,
             studentIds.length,
             completed.size
           );
@@ -586,7 +583,8 @@ export default function AdminAssignmentsPage() {
           assignment.id !== editingAssignment?.id &&
           assignment.teacherId === teacher.id &&
           assignment.subjectId === subject.id &&
-          assignment.periodId === period.id
+          assignment.periodId === period.id &&
+          (!editingAssignment?.setupId || assignment.studentIds.some((id) => studentIds.includes(id)))
       );
 
       if (duplicate) {
@@ -601,9 +599,9 @@ export default function AdminAssignmentsPage() {
         departmentId: subject.departmentId,
         studentIds,
         targetStudentCount: expectedStudentCount,
-        programIds: teacher.programIds ?? [],
-        yearLevels: teacher.yearLevels ?? [],
-        sections: teacher.sections ?? [],
+        programIds: editingAssignment?.setupId ? editingAssignment.programIds : teacher.programIds ?? [],
+        yearLevels: editingAssignment?.setupId ? editingAssignment.yearLevels : teacher.yearLevels ?? [],
+        sections: editingAssignment?.setupId ? editingAssignment.sections : teacher.sections ?? [],
         periodId: period.id,
         updatedAt: Date.now(),
       };
@@ -675,152 +673,6 @@ export default function AdminAssignmentsPage() {
     }
   };
 
-  /* ============================================================
-     BULK ASSIGNMENTS
-  ============================================================ */
-
-  const bulkRows = teachers
-    .filter((teacher) => teacher.status !== "inactive")
-    .map((teacher) => {
-      const teacherSubjects = eligibleSubjectsForTeacher(teacher);
-
-      const subjectId =
-        bulkSubjectIds[teacher.id] ?? defaultSubjectId(teacher);
-
-      const teacherExpected = Number((teacher as Teacher & { expectedStudents?: number })?.expectedStudents);
-      const defaultCount = teacherExpected > 0 ? teacherExpected : 1;
-
-      const count = Math.max(
-        1,
-        Math.floor(Number(bulkExpectedCounts[teacher.id] ?? defaultCount))
-      );
-
-      const studentIds = subjectId
-        ? eligibleStudents(teacher.id, subjectId)
-            .map((student) => student.uid)
-            .slice(0, count)
-        : [];
-
-      const duplicate = assigns.some(
-        (assignment) =>
-          assignment.teacherId === teacher.id &&
-          assignment.subjectId === subjectId &&
-          assignment.periodId === bulkPeriodId
-      );
-
-      const available = Boolean(
-        bulkPeriodId &&
-          subjectId &&
-          !duplicate &&
-          teacherSubjects.some((subject) => subject.id === subjectId)
-      );
-
-      return {
-        teacher,
-        subjects: teacherSubjects,
-        subjectId,
-        count,
-        studentIds,
-        duplicate,
-        available,
-      };
-    });
-
-  const selectedBulkRows = bulkRows.filter(
-    (row) => row.available && bulkTeacherIds.has(row.teacher.id)
-  );
-
-  const openBulk = () => {
-    const subjectIds: Record<string, string> = {};
-    const counts: Record<string, number> = {};
-
-    teachers
-      .filter((teacher) => teacher.status !== "inactive")
-      .forEach((teacher) => {
-        const subjectId = defaultSubjectId(teacher);
-        subjectIds[teacher.id] = subjectId;
-
-        const teacherExpected = Number((teacher as Teacher & { expectedStudents?: number })?.expectedStudents);
-        counts[teacher.id] = teacherExpected > 0 ? teacherExpected : 1;
-      });
-
-    setBulkPeriodId(periods[0]?.id ?? "");
-    setBulkSubjectIds(subjectIds);
-    setBulkExpectedCounts(counts);
-    setBulkTeacherIds(new Set());
-    setBulkOpen(true);
-  };
-
-  const onBulkSave = async (
-    event: React.FormEvent<HTMLFormElement>
-  ) => {
-    event.preventDefault();
-
-    if (!bulkPeriodId || selectedBulkRows.length === 0) {
-      toast.error(
-        "Select an evaluation period and at least one available teacher."
-      );
-      return;
-    }
-
-    setBulkLoading(true);
-
-    try {
-      for (
-        let start = 0;
-        start < selectedBulkRows.length;
-        start += 400
-      ) {
-        const batch = writeBatch(db);
-
-        selectedBulkRows
-          .slice(start, start + 400)
-          .forEach((row) => {
-            const ref = doc(collection(db, "teacherAssignments"));
-
-            const teacherExpected = Number((row.teacher as Teacher & { expectedStudents?: number })?.expectedStudents);
-
-            batch.set(ref, {
-              teacherId: row.teacher.id,
-              subjectId: row.subjectId,
-              departmentId: row.teacher.departmentId,
-              studentIds: row.studentIds,
-              targetStudentCount: Math.max(
-                teacherExpected > 0 ? teacherExpected : row.count,
-                row.studentIds.length
-              ),
-              programIds: row.teacher.programIds ?? [],
-              yearLevels: row.teacher.yearLevels ?? [],
-              sections: row.teacher.sections ?? [],
-              periodId: bulkPeriodId,
-              createdAt: Date.now(),
-            });
-          });
-
-        await batch.commit();
-      }
-
-      void recordActivity("teacher_assignments_bulk_created", {
-        periodId: bulkPeriodId,
-        assignments: selectedBulkRows.length,
-      });
-
-      toast.success(
-        `${selectedBulkRows.length} assignment(s) created successfully.`
-      );
-
-      setBulkOpen(false);
-    } catch (error) {
-      console.error(error);
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Bulk assignment failed."
-      );
-    } finally {
-      setBulkLoading(false);
-    }
-  };
 
   /* ============================================================
      DELETE ASSIGNMENT
@@ -992,15 +844,7 @@ export default function AdminAssignmentsPage() {
         description="Manage teacher assignments and track student evaluation completion."
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={openBulk}
-              disabled={!setupReady}
-              className="btn-secondary disabled:opacity-50"
-            >
-              <UsersRound className="h-4 w-4" />
-              Bulk assign
-            </button>
+            <AssignmentWorkflow teachers={teachers} subjects={subjects} programs={programs} departments={depts} periods={periods} students={students} assignments={assigns} />
 
             <button
               type="button"
@@ -1050,8 +894,9 @@ export default function AdminAssignmentsPage() {
       {/* ASSIGNMENTS TABLE */}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-sm">
+        <PaginatedTable rows={assigns} label="Teacher assignments">
+{(pageRows) => (
+<table className="w-full min-w-[1000px] text-sm">
             <thead className="bg-slate-50 text-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
               <tr>
                 {[
@@ -1084,7 +929,7 @@ export default function AdminAssignmentsPage() {
                   </td>
                 </tr>
               ) : (
-                assigns.map((assignment) => {
+                pageRows.map((assignment) => {
                   const teacher = teachers.find(
                     (item) => item.id === assignment.teacherId
                   );
@@ -1217,7 +1062,8 @@ export default function AdminAssignmentsPage() {
               )}
             </tbody>
           </table>
-        </div>
+)}
+</PaginatedTable>
       </div>
 
       {/* STUDENT PROGRESS MODAL */}
@@ -1364,191 +1210,6 @@ export default function AdminAssignmentsPage() {
         )}
       </Modal>
 
-      {/* BULK ASSIGNMENT MODAL */}
-
-      <Modal
-        open={bulkOpen}
-        onClose={() => !bulkLoading && setBulkOpen(false)}
-        title="Bulk assign teachers"
-        size="lg"
-      >
-        <form onSubmit={onBulkSave} className="space-y-4">
-          <FormField label="Evaluation period">
-            <select
-              required
-              value={bulkPeriodId}
-              onChange={(event) => {
-                setBulkPeriodId(event.target.value);
-                setBulkTeacherIds(new Set());
-              }}
-              className={inputCls}
-            >
-              <option value="">Select period</option>
-
-              {periods.map((period) => (
-                <option key={period.id} value={period.id}>
-                  {period.name}
-                  {period.status ? ` (${period.status})` : ""}
-                </option>
-              ))}
-            </select>
-          </FormField>
-
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-800 dark:bg-slate-800/80">
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                Teachers ({selectedBulkRows.length} selected)
-              </p>
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={!bulkPeriodId}
-                  onClick={() =>
-                    setBulkTeacherIds(
-                      new Set(
-                        bulkRows
-                          .filter((row) => row.available)
-                          .map((row) => row.teacher.id)
-                      )
-                    )
-                  }
-                  className="text-xs font-semibold text-sky-600 disabled:opacity-50 dark:text-sky-400"
-                >
-                  Select all
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setBulkTeacherIds(new Set())}
-                  className="text-xs font-semibold text-slate-600 dark:text-slate-300"
-                >
-                  Clear
-                </button>
-              </div>
-            </div>
-
-            <div className="max-h-[45vh] divide-y divide-slate-200 overflow-y-auto dark:divide-slate-800">
-              {bulkRows.map((row) => (
-                <div
-                  key={row.teacher.id}
-                  className="grid gap-3 px-3 py-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(10rem,1fr)_7rem]"
-                >
-                  <input
-                    type="checkbox"
-                    checked={
-                      row.available &&
-                      bulkTeacherIds.has(row.teacher.id)
-                    }
-                    disabled={!row.available}
-                    onChange={(event) => {
-                      setBulkTeacherIds((current) => {
-                        const next = new Set(current);
-
-                        if (event.target.checked) {
-                          next.add(row.teacher.id);
-                        } else {
-                          next.delete(row.teacher.id);
-                        }
-
-                        return next;
-                      });
-                    }}
-                    className="mt-2 h-4 w-4"
-                  />
-
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
-                      {row.teacher.displayName}
-                    </p>
-
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {depts.find(
-                        (item) =>
-                          item.id === row.teacher.departmentId
-                      )?.name ?? "Department unavailable"}
-                    </p>
-
-                    {!row.available && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400">
-                        {row.duplicate
-                          ? "Already assigned"
-                          : !row.subjects.length
-                            ? "No assigned subject"
-                            : "Select a period and subject"}
-                      </p>
-                    )}
-                  </div>
-
-                  <select
-                    value={row.subjectId}
-                    disabled={!row.subjects.length || row.duplicate}
-                    onChange={(event) =>
-                      setBulkSubjectIds((current) => ({
-                        ...current,
-                        [row.teacher.id]: event.target.value,
-                      }))
-                    }
-                    className={inputCls}
-                  >
-                    <option value="">Select subject</option>
-
-                    {row.subjects.map((subject) => (
-                      <option key={subject.id} value={subject.id}>
-                        {formatSubjectLabel(subject)}
-                      </option>
-                    ))}
-                  </select>
-
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    value={row.count}
-                    disabled={row.duplicate}
-                    aria-label={`Expected students for ${row.teacher.displayName}`}
-                    onChange={(event) =>
-                      setBulkExpectedCounts((current) => ({
-                        ...current,
-                        [row.teacher.id]: Math.max(
-                          1,
-                          Math.floor(Number(event.target.value) || 1)
-                        ),
-                      }))
-                    }
-                    className={inputCls}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            The number field sets the expected student count. It defaults to the student count specified in each teacher&apos;s profile.
-          </p>
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setBulkOpen(false)}
-              disabled={bulkLoading}
-              className="btn-secondary"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              disabled={bulkLoading || selectedBulkRows.length === 0}
-              className="btn-primary disabled:opacity-50"
-            >
-              {bulkLoading
-                ? "Creating..."
-                : `Create ${selectedBulkRows.length} assignment(s)`}
-            </button>
-          </div>
-        </form>
-      </Modal>
 
       {/* CREATE / EDIT ASSIGNMENT MODAL */}
 
@@ -1607,6 +1268,7 @@ export default function AdminAssignmentsPage() {
           <FormField label="Subject">
             <select
               required
+              disabled={Boolean(editingAssignment?.setupId)}
               value={form.subjectId}
               onChange={(event) => {
                 const subjectId = event.target.value;

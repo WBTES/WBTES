@@ -7,6 +7,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 
 const require = createRequire(import.meta.url);
+function loadModule(path, dependencies = {}) {
+  const compiled = ts.transpileModule(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React },
+  }).outputText;
+  const module = { exports: {} };
+  new Function("require", "module", "exports", compiled)((name) => dependencies[name] ?? require(name), module, module.exports);
+  return module.exports;
+}
+const pagination = loadModule("components/pagination.tsx", { "@/lib/pagination": loadModule("lib/pagination.ts") });
 const source = readFileSync(new URL("../app/(app)/admin/reports/page.tsx", import.meta.url), "utf8");
 const parsed = ts.createSourceFile("reports.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set(["deriveAccurateAnalysis", "AiAnalysisPreview", "AnalysisList"]);
@@ -19,7 +28,7 @@ const compiled = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React } }
 ).outputText;
 const module = { exports: {} };
-new Function("require", "module", "exports", compiled)(require, module, module.exports);
+new Function("require", "module", "exports", "usePagination", "Pagination", compiled)(require, module, module.exports, pagination.usePagination, pagination.Pagination);
 const { deriveAccurateAnalysis, AiAnalysisPreview } = module.exports;
 
 const report = {
@@ -60,6 +69,13 @@ test("custom reports preserve separate subject cards and the original lower-scor
   assert.ok(html.includes("CAP102"));
   assert.ok(html.includes("2.50 / 5"));
   assert.ok(html.includes("Overall student ratings fall below expected threshold"));
+});
+
+test("custom analysis cards paginate instead of dropping reports after the twelfth record", () => {
+  const html = render(Array.from({ length: 23 }, (_, index) => ({ ...report, id: `r${index}` })));
+  assert.equal((html.match(/<article/g) ?? []).length, 10);
+  assert.ok(html.includes("1-10 of 23"));
+  assert.ok(html.includes("Generated reports next page"));
 });
 
 test("reports page uses the custom preview once without reverting the finalized-rating duplicate fix", () => {

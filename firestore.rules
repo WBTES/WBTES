@@ -154,6 +154,10 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /teacherAssignmentSetups/{setupId} {
+      allow read, write: if false;
+    }
+
     // Anonymous response documents deliberately contain no student identifier.
     // All submissions are validated and written by /api/evaluations/submit.
     match /evaluations/{evaluationId} {

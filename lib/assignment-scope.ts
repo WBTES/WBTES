@@ -1,4 +1,4 @@
-import type { AppUser, Teacher } from "@/lib/types";
+import type { AppUser, Teacher, TeacherAssignment } from "@/lib/types";
 
 type StudentScope = Pick<
   AppUser,
@@ -24,8 +24,20 @@ export function studentMatchesTeacherScope(
   if (
     teacher.sections?.length
     && !teacher.sections.some(
-      (section) => section.toLowerCase() === student.section?.toLowerCase()
+      (section) => section.trim().toLowerCase() === student.section?.trim().toLowerCase()
     )
   ) return false;
   return true;
+}
+
+export function studentMatchesAssignmentScope(
+  student: StudentScope, teacher: TeacherScope, assignment: TeacherAssignment,
+  activeProgramIds?: ReadonlySet<string>
+) {
+  if (!assignment.setupId) return studentMatchesTeacherScope(student, teacher, activeProgramIds);
+  if (teacher.departmentId !== assignment.departmentId) return false;
+  return studentMatchesTeacherScope(student, {
+    status: teacher.status, departmentId: assignment.departmentId,
+    programIds: assignment.programIds, yearLevels: assignment.yearLevels, sections: assignment.sections,
+  }, activeProgramIds);
 }

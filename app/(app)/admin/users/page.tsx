@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginatedTable } from "@/components/paginated-table";
+
 import * as React from "react";
 import {
   Building2,
@@ -440,6 +442,7 @@ export default function AdminUsersPage() {
             </select>
           </div>
           <StudentTable
+            key={JSON.stringify([studentFilters, searchText])}
             rows={visibleStudents}
             programs={programs}
             loading={loading}
@@ -451,6 +454,7 @@ export default function AdminUsersPage() {
         </>
       ) : (
         <StaffTable
+          key={searchText}
           rows={visibleStaff}
           loading={loading}
           sendingVerificationUid={sendingVerificationUid}
@@ -511,8 +515,9 @@ function StudentTable({
   onDelete: (student: ManagedStudent) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <table className="w-full min-w-[980px] text-sm">
+    <PaginatedTable rows={rows} label="Students" loading={loading} className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+{(pageRows) => (
+<table className="w-full min-w-[980px] text-sm">
         <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/60">
           <tr>
             <th className="px-4 py-3">Student</th>
@@ -528,7 +533,7 @@ function StudentTable({
             <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">Loading students...</td></tr>
           ) : rows.length === 0 ? (
             <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">No students match these filters.</td></tr>
-          ) : rows.map((student) => (
+          ) : pageRows.map((student) => (
             <tr key={student.id}>
               <td className="px-4 py-3">
                 <p className="font-semibold">{student.displayName}</p>
@@ -571,7 +576,8 @@ function StudentTable({
           ))}
         </tbody>
       </table>
-    </div>
+)}
+</PaginatedTable>
   );
 }
 
@@ -591,8 +597,9 @@ function StaffTable({
   onDelete: (account: AppUser) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <table className="w-full min-w-[760px] text-sm">
+    <PaginatedTable rows={rows} label="Staff accounts" loading={loading} className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+{(pageRows) => (
+<table className="w-full min-w-[760px] text-sm">
         <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/60">
           <tr>
             <th className="px-4 py-3">Name</th>
@@ -607,7 +614,7 @@ function StaffTable({
             <tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">Loading staff...</td></tr>
           ) : rows.length === 0 ? (
             <tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">No staff accounts found.</td></tr>
-          ) : rows.map((account) => (
+          ) : pageRows.map((account) => (
             <tr key={account.uid}>
               <td className="px-4 py-3">
                 <p className="font-semibold">{account.displayName}</p>
@@ -648,7 +655,8 @@ function StaffTable({
           ))}
         </tbody>
       </table>
-    </div>
+)}
+</PaginatedTable>
   );
 }
 

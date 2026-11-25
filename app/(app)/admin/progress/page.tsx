@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginatedTable } from "@/components/paginated-table";
+
 import * as React from "react";
 import { CheckCircle2, Clock3, Search } from "lucide-react";
 import { collection, getDocs } from "firebase/firestore";
@@ -251,8 +253,9 @@ export default function AdminProgressPage() {
         </Filter>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <table className="w-full min-w-[1080px] text-sm">
+      <PaginatedTable rows={visible} label="Evaluation progress" loading={loading} resetKey={JSON.stringify([filters, search])} className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+{(pageRows) => (
+<table className="w-full min-w-[1080px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/60">
             <tr>
               <th className="px-4 py-3">Student</th>
@@ -269,7 +272,7 @@ export default function AdminProgressPage() {
               <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Loading progress...</td></tr>
             ) : visible.length === 0 ? (
               <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">No evaluation assignments match these filters.</td></tr>
-            ) : visible.map((row) => (
+            ) : pageRows.map((row) => (
               <tr key={row.id}>
                 <td className="px-4 py-3">
                   <p className="font-semibold">{row.studentName}</p>
@@ -294,7 +297,8 @@ export default function AdminProgressPage() {
             ))}
           </tbody>
         </table>
-      </div>
+)}
+</PaginatedTable>
     </div>
   );
 }

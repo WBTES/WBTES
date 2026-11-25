@@ -25,6 +25,7 @@ import {
 import { formatSubjectLabel } from "@/lib/utils";
 import { db, firebaseReady } from "@/lib/firebase/client";
 import { usePrograms } from "@/lib/use-programs";
+import { assertNoSavedAssignmentSetups } from "@/lib/firebase/assignment-setup-dependencies";
 import {
   authenticatedFetch,
   readApiResponse,
@@ -315,6 +316,7 @@ export default function AdminTeachersPage() {
     if (!confirm(`Delete ${teacher.displayName}?`)) return;
 
     try {
+      await assertNoSavedAssignmentSetups("teacherId", teacher.id);
       const [assignments, evaluations, reports] = await Promise.all([
         getDocs(
           query(
@@ -386,6 +388,7 @@ export default function AdminTeachersPage() {
       />
 
       <DataTable
+        label="Teachers"
         rows={teachers}
         searchKeys={[
           "displayName",
@@ -397,6 +400,7 @@ export default function AdminTeachersPage() {
           {
             key: "displayName",
             label: "Name",
+            className: "min-w-[12rem]",
           },
           {
             key: "employeeId",
@@ -414,6 +418,7 @@ export default function AdminTeachersPage() {
           {
             key: "subjectIds",
             label: "Subjects",
+            className: "w-[24rem] min-w-[18rem] max-w-[28rem]",
             render: (row) => {
               const names = ((row as Teacher).subjectIds ?? [])
                 .map((id) =>
@@ -431,6 +436,7 @@ export default function AdminTeachersPage() {
           {
             key: "programIds",
             label: "Programs",
+            className: "min-w-[10rem] max-w-[16rem]",
             render: (row) =>
               (row as Teacher).programIds
                 ?.map(
@@ -442,7 +448,8 @@ export default function AdminTeachersPage() {
           },
           {
             key: "expectedStudents",
-            label: "Expected Number of Students",
+            label: "Expected students",
+            className: "min-w-[8rem] text-center",
             render: (row) => {
               const teacher = row as Teacher & {
                 expectedStudents?: number;

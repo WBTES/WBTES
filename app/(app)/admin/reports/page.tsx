@@ -1,5 +1,8 @@
 "use client";
 
+import { PaginatedTable } from "@/components/paginated-table";
+import { Pagination, usePagination } from "@/components/pagination";
+
 import * as React from "react";
 import {
   FileDown,
@@ -1642,8 +1645,9 @@ export default function AdminReportsPage() {
             )}
           </div>
 
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+          <PaginatedTable rows={departmentProgressData} label="Department progress" resetKey={JSON.stringify([filters, search])} className="mt-5">
+{(pageRows) => (
+<table className="w-full min-w-[520px] text-sm">
               <thead className="border-b border-slate-200 text-left text-xs uppercase text-slate-500 dark:border-slate-700">
                 <tr>
                   <th className="px-3 py-3">Department</th>
@@ -1654,7 +1658,7 @@ export default function AdminReportsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {departmentProgressData.map((item) => (
+                {pageRows.map((item) => (
                   <tr key={item.departmentId}>
                     <td className="px-3 py-3 font-medium">
                       {item.department}
@@ -1697,7 +1701,8 @@ export default function AdminReportsPage() {
                 </tr>
               </tfoot>
             </table>
-          </div>
+)}
+</PaginatedTable>
         </section>
       )}
 
@@ -1724,6 +1729,7 @@ export default function AdminReportsPage() {
           )}
 
           <AnonymousCommentsPreview
+            key={JSON.stringify([filters, search])}
             rows={submittedComments}
             teachers={teachers}
             subjects={subjects}
@@ -1744,6 +1750,7 @@ export default function AdminReportsPage() {
           </h2>
 
           <ResponsePreview
+            key={JSON.stringify([filters, search])}
             rows={filteredEvaluations}
             teachers={teachers}
             subjects={subjects}
@@ -1754,6 +1761,7 @@ export default function AdminReportsPage() {
         </>
       ) : (
         <ProgressPreview
+          key={JSON.stringify([filters, search])}
           rows={filteredProgress}
           teachers={teachers}
           subjects={subjects}
@@ -1779,6 +1787,7 @@ function AiAnalysisPreview({
   subjects: Subject[];
   periods: EvaluationPeriod[];
 }) {
+  const pagination = usePagination(reports);
   return (
     <section className="mb-5 border-y border-slate-200 py-5 dark:border-slate-800">
       <div className="mb-4 flex items-center gap-2">
@@ -1794,7 +1803,7 @@ function AiAnalysisPreview({
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        {reports.slice(0, 12).map((report) => {
+        {pagination.rows.map((report) => {
           const accurate = deriveAccurateAnalysis(report, evaluations);
 
           return (
@@ -1849,6 +1858,7 @@ function AiAnalysisPreview({
           );
         })}
       </div>
+      <Pagination pagination={pagination} label="Generated reports" />
     </section>
   );
 }
@@ -1892,8 +1902,9 @@ function ResponsePreview({
   loading: boolean;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <table className="w-full min-w-[760px] text-sm">
+    <PaginatedTable rows={rows} label="Finalized responses" loading={loading} className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+{(pageRows) => (
+<table className="w-full min-w-[760px] text-sm">
         <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/60">
           <tr>
             <th className="px-4 py-3">Teacher</th>
@@ -1917,7 +1928,7 @@ function ResponsePreview({
               </td>
             </tr>
           ) : (
-            rows.slice(0, 100).map((row) => (
+            pageRows.map((row) => (
               <tr key={row.id}>
                 <td className="px-4 py-3 font-medium">
                   {teachers.find((item) => item.id === row.teacherId)
@@ -1945,7 +1956,8 @@ function ResponsePreview({
           )}
         </tbody>
       </table>
-    </div>
+)}
+</PaginatedTable>
   );
 }
 
@@ -1965,8 +1977,9 @@ function AnonymousCommentsPreview({
   return (
     <section className="mb-6">
       <h2 className="mb-3 text-sm font-semibold">Anonymous comments</h2>
-      <div className="max-h-[480px] overflow-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <table className="w-full min-w-[680px] text-sm">
+      <PaginatedTable rows={rows} label="Anonymous comments" loading={loading} className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+{(pageRows) => (
+<table className="w-full min-w-[680px] text-sm">
           <thead className="sticky top-0 bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800">
             <tr>
               <th className="px-4 py-3">Teacher</th>
@@ -1989,7 +2002,7 @@ function AnonymousCommentsPreview({
                 </td>
               </tr>
             ) : (
-              rows.map((row) => (
+              pageRows.map((row) => (
                 <tr key={row.id}>
                   <td className="px-4 py-3 font-medium">
                     {teachers.find((item) => item.id === row.teacherId)
@@ -2011,7 +2024,8 @@ function AnonymousCommentsPreview({
             )}
           </tbody>
         </table>
-      </div>
+)}
+</PaginatedTable>
     </section>
   );
 }
@@ -2032,8 +2046,9 @@ function ProgressPreview({
   loading: boolean;
 }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <table className="w-full min-w-[1040px] text-sm">
+    <PaginatedTable rows={rows} label="Student progress" loading={loading} className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+{(pageRows) => (
+<table className="w-full min-w-[1040px] text-sm">
         <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/60">
           <tr>
             <th className="px-4 py-3">Student</th>
@@ -2060,7 +2075,7 @@ function ProgressPreview({
               </td>
             </tr>
           ) : (
-            rows.slice(0, 150).map((row) => (
+            pageRows.map((row) => (
               <tr key={row.id}>
                 <td className="px-4 py-3">
                   <p className="font-medium">{row.studentName}</p>
@@ -2107,7 +2122,8 @@ function ProgressPreview({
           )}
         </tbody>
       </table>
-    </div>
+)}
+</PaginatedTable>
   );
 }
 
