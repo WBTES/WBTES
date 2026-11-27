@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Plus } from "lucide-react";
+import { AssignmentWorkflow } from "@/components/admin/assignment-workflow";
 import {
   addDoc,
   collection,
@@ -31,7 +32,14 @@ import {
   readApiResponse,
   recordActivity,
 } from "@/lib/authenticated-fetch";
-import type { Department, Subject, Teacher } from "@/lib/types";
+import type {
+  AppUser,
+  Department,
+  EvaluationPeriod,
+  Subject,
+  Teacher,
+  TeacherAssignment,
+} from "@/lib/types";
 import toast from "react-hot-toast";
 
 const YEAR_LEVELS = ["1st", "2nd", "3rd", "4th"];
@@ -68,6 +76,9 @@ export default function AdminTeachersPage() {
   const [teachers, setTeachers] = React.useState<Teacher[]>([]);
   const [departments, setDepartments] = React.useState<Department[]>([]);
   const [subjects, setSubjects] = React.useState<Subject[]>([]);
+  const [periods, setPeriods] = React.useState<EvaluationPeriod[]>([]);
+  const [students, setStudents] = React.useState<AppUser[]>([]);
+  const [assignments, setAssignments] = React.useState<TeacherAssignment[]>([]);
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Teacher | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -139,6 +150,41 @@ export default function AdminTeachersPage() {
       subjectUnsubscribe();
     };
   }, []);
+
+  const loadAssignmentContext = async (panel: "setups" | "bulk") => {
+    if (!firebaseReady) throw new Error("Firebase is not configured.");
+    const [periodSnapshot, studentSnapshot, assignmentSnapshot] = await Promise.all([
+      getDocs(collection(db, "evaluationPeriods")),
+      panel === "bulk"
+        ? getDocs(query(collection(db, "users"), where("role", "==", "student")))
+        : Promise.resolve(null),
+      panel === "bulk"
+        ? getDocs(collection(db, "teacherAssignments"))
+        : Promise.resolve(null),
+    ]);
+    const availablePeriods = periodSnapshot.docs.map((item) => ({
+      ...item.data(),
+      id: item.id,
+    })) as EvaluationPeriod[];
+    setPeriods(availablePeriods);
+    if (studentSnapshot) {
+      setStudents(
+        studentSnapshot.docs.map((item) => ({
+          ...item.data(),
+          uid: item.id,
+        })) as AppUser[]
+      );
+    }
+    if (assignmentSnapshot) {
+      setAssignments(
+        assignmentSnapshot.docs.map((item) => ({
+          ...item.data(),
+          id: item.id,
+        })) as TeacherAssignment[]
+      );
+    }
+    return availablePeriods;
+  };
 
   const resetScope = (departmentId: string) => ({
     departmentId,
@@ -378,12 +424,24 @@ export default function AdminTeachersPage() {
     <div>
       <PageHeader
         title="Teachers"
-        description="Assign each teacher to a department, subjects, programs, year levels, sections, and expected student count."
+        description="Teacher records and semester-based class assignments."
         action={
-          <button onClick={openNew} className="btn-primary">
-            <Plus className="h-4 w-4" />
-            Add teacher
-          </button>
+          <>
+            <AssignmentWorkflow
+              teachers={teachers}
+              subjects={subjects}
+              programs={programs}
+              departments={departments}
+              periods={periods}
+              students={students}
+              assignments={assignments}
+              onLoadContext={loadAssignmentContext}
+            />
+            <button onClick={openNew} className="btn-primary">
+              <Plus className="h-4 w-4" />
+              Add teacher
+            </button>
+          </>
         }
       />
 

@@ -1,8 +1,7 @@
 "use client";
 
-import { PaginatedTable } from "@/components/paginated-table";
+import { PaginatedTable, TableScroll } from "@/components/paginated-table";
 import { Pagination, usePagination } from "@/components/pagination";
-import { TableScroll } from "@/components/paginated-table";
 
 import * as React from "react";
 import {
@@ -47,6 +46,7 @@ type Props = {
   periods: EvaluationPeriod[];
   students: AppUser[];
   assignments: TeacherAssignment[];
+  onLoadContext?: (panel: "setups" | "bulk") => Promise<EvaluationPeriod[]>;
 };
 type Form = Pick<
   TeacherAssignmentSetup,
@@ -69,6 +69,7 @@ export function AssignmentWorkflow({
   periods,
   students,
   assignments,
+  onLoadContext,
 }: Props) {
   const [panel, setPanel] = React.useState<"setups" | "bulk" | null>(null);
   const [setups, setSetups] = React.useState<TeacherAssignmentSetup[]>([]);
@@ -149,14 +150,18 @@ export function AssignmentWorkflow({
     setReviewId("");
     setSearch("");
     setFilter({ programId: "", yearLevel: "", section: "" });
-    setPeriodId(
-      periods.find((item) => effectivePeriodStatus(item) !== "closed")?.id ??
-        "",
-    );
+    setPeriodId("");
     setLoading(true);
     setError("");
     try {
-      await reload();
+      const [availablePeriods] = await Promise.all([
+        onLoadContext ? onLoadContext(next) : Promise.resolve(periods),
+        reload(),
+      ]);
+      setPeriodId(
+        availablePeriods.find((item) => effectivePeriodStatus(item) !== "closed")?.id ??
+          "",
+      );
     } catch (failure) {
       setError(
         failure instanceof Error
@@ -173,7 +178,17 @@ export function AssignmentWorkflow({
     setSelected(new Set());
     setReviewed({});
     try {
-      await reload();
+      const [availablePeriods] = await Promise.all([
+        onLoadContext ? onLoadContext("bulk") : Promise.resolve(periods),
+        reload(),
+      ]);
+      if (!availablePeriods.some(
+        (item) => item.id === periodId && effectivePeriodStatus(item) !== "closed",
+      )) {
+        setPeriodId(
+          availablePeriods.find((item) => effectivePeriodStatus(item) !== "closed")?.id ?? "",
+        );
+      }
     } catch (failure) {
       setError(
         failure instanceof Error
@@ -331,6 +346,7 @@ export function AssignmentWorkflow({
       <button
         type="button"
         onClick={() => void openPanel("setups")}
+        disabled={loading || busy}
         className="btn-secondary"
       >
         <Settings2 className="h-4 w-4" /> Assignment setup
@@ -338,6 +354,7 @@ export function AssignmentWorkflow({
       <button
         type="button"
         onClick={() => void openPanel("bulk")}
+        disabled={loading || busy}
         className="btn-secondary"
       >
         <UsersRound className="h-4 w-4" /> Bulk assign

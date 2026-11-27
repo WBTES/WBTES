@@ -11,7 +11,7 @@ import {
   Clock3,
   BarChart3,
   Pencil,
-  Plus,
+  Settings2,
   UsersRound,
 } from "lucide-react";
 
@@ -55,7 +55,6 @@ import type {
 import toast from "react-hot-toast";
 import { fmtDateTime } from "@/lib/utils-extras";
 import { formatSubjectLabel } from "@/lib/utils";
-import { AssignmentWorkflow } from "@/components/admin/assignment-workflow";
 import { studentMatchesAssignmentScope } from "@/lib/assignment-scope";
 import { effectivePeriodStatus } from "@/lib/periods";
 
@@ -410,40 +409,6 @@ export default function AdminAssignmentsPage() {
       ),
     [expectedCount, completionCount]
   );
-
-  /* ============================================================
-     CREATE ASSIGNMENT
-  ============================================================ */
-
-  const openNew = () => {
-    const teacher = teachers.find(
-      (item) => item.status !== "inactive"
-    );
-
-    const subjectId = defaultSubjectId(teacher);
-
-    const suggested = teacher
-      ? eligibleStudents(teacher.id, subjectId).map(
-          (student) => student.uid
-        )
-      : [];
-
-    const teacherExpected = Number((teacher as Teacher & { expectedStudents?: number })?.expectedStudents);
-    const teacherExpectedCount = teacherExpected > 0 ? teacherExpected : Math.max(suggested.length, 1);
-
-    setEditingAssignment(null);
-    setCompletedStudentIds(new Set());
-
-    setForm({
-      teacherId: teacher?.id ?? "",
-      subjectId,
-      periodId: periods[0]?.id ?? "",
-      studentIds: suggested,
-      expectedStudentCount: teacherExpectedCount,
-    });
-
-    setOpen(true);
-  };
 
   /* ============================================================
      EDIT ASSIGNMENT
@@ -843,19 +808,9 @@ export default function AdminAssignmentsPage() {
         title="Teacher Assignments"
         description="Manage teacher assignments and track student evaluation completion."
         action={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <AssignmentWorkflow teachers={teachers} subjects={subjects} programs={programs} departments={depts} periods={periods} students={students} assignments={assigns} />
-
-            <button
-              type="button"
-              onClick={openNew}
-              disabled={!setupReady}
-              className="btn-primary disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              New assignment
-            </button>
-          </div>
+          <Link href="/admin/teachers" className="btn-primary">
+            <Settings2 className="h-4 w-4" /> Manage teacher setups
+          </Link>
         }
       />
 

@@ -115,10 +115,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[Administrator opens Assignment setup] --> B[Select teacher, configured subject, semester and academic year]
+    A[Administrator opens Teachers then Assignment setup] --> B[Select teacher, configured subject, semester and academic year]
     B --> C[Set expected students, program, year level and section]
     C --> D[Save independent teacher-class setup]
-    D --> E[Open Bulk assign and select evaluation period]
+    D --> E[On Teachers open Bulk assign and select evaluation period]
     E --> F[Match saved setups to semester and academic year]
     F --> G[Filter by configured program, year and section]
     G --> H[Select setups and review matching active student accounts]
@@ -130,6 +130,7 @@ flowchart TD
     L --> H
     K -- Yes --> M[Create assignments atomically with saved class scopes]
     M --> N[Linked students evaluate when period is open]
+    M --> O[Assignments page tracks assigned, completed and pending students]
 ```
 
 Expected students is a planning total, not a cap on the linked roster. If 4 of 200 expected students complete evaluations, 196 remain pending. Only real registered account UIDs are linked. Future registrations join matching non-closed class assignments automatically. Setup changes and deletions do not rewrite existing evaluations or their saved scope.
