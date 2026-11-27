@@ -4,7 +4,6 @@ import * as React from "react";
 import { Plus } from "lucide-react";
 import { AssignmentWorkflow } from "@/components/admin/assignment-workflow";
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -33,12 +32,10 @@ import {
   recordActivity,
 } from "@/lib/authenticated-fetch";
 import type {
-  AppUser,
   Department,
   EvaluationPeriod,
   Subject,
   Teacher,
-  TeacherAssignment,
 } from "@/lib/types";
 import toast from "react-hot-toast";
 
@@ -55,6 +52,12 @@ type TeacherForm = {
   sections: string;
   status: "active" | "inactive";
   expectedStudents: string;
+  semester: EvaluationPeriod["semester"];
+  academicYear: string;
+  setupSubjectId: string;
+  setupProgramId: string;
+  setupYearLevel: string;
+  setupSection: string;
 };
 
 const createEmptyForm = (): TeacherForm => ({
@@ -67,7 +70,13 @@ const createEmptyForm = (): TeacherForm => ({
   yearLevels: [],
   sections: "",
   status: "active",
-  expectedStudents: "0",
+  expectedStudents: "",
+  semester: "1st",
+  academicYear: "",
+  setupSubjectId: "",
+  setupProgramId: "",
+  setupYearLevel: "",
+  setupSection: "",
 });
 
 export default function AdminTeachersPage() {
@@ -77,12 +86,11 @@ export default function AdminTeachersPage() {
   const [departments, setDepartments] = React.useState<Department[]>([]);
   const [subjects, setSubjects] = React.useState<Subject[]>([]);
   const [periods, setPeriods] = React.useState<EvaluationPeriod[]>([]);
-  const [students, setStudents] = React.useState<AppUser[]>([]);
-  const [assignments, setAssignments] = React.useState<TeacherAssignment[]>([]);
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Teacher | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [form, setForm] = React.useState<TeacherForm>(createEmptyForm);
+  const [creationId, setCreationId] = React.useState("");
 
   React.useEffect(() => {
     if (!firebaseReady) return;
@@ -151,38 +159,14 @@ export default function AdminTeachersPage() {
     };
   }, []);
 
-  const loadAssignmentContext = async (panel: "setups" | "bulk") => {
+  const loadAssignmentContext = async () => {
     if (!firebaseReady) throw new Error("Firebase is not configured.");
-    const [periodSnapshot, studentSnapshot, assignmentSnapshot] = await Promise.all([
-      getDocs(collection(db, "evaluationPeriods")),
-      panel === "bulk"
-        ? getDocs(query(collection(db, "users"), where("role", "==", "student")))
-        : Promise.resolve(null),
-      panel === "bulk"
-        ? getDocs(collection(db, "teacherAssignments"))
-        : Promise.resolve(null),
-    ]);
+    const periodSnapshot = await getDocs(collection(db, "evaluationPeriods"));
     const availablePeriods = periodSnapshot.docs.map((item) => ({
       ...item.data(),
       id: item.id,
     })) as EvaluationPeriod[];
     setPeriods(availablePeriods);
-    if (studentSnapshot) {
-      setStudents(
-        studentSnapshot.docs.map((item) => ({
-          ...item.data(),
-          uid: item.id,
-        })) as AppUser[]
-      );
-    }
-    if (assignmentSnapshot) {
-      setAssignments(
-        assignmentSnapshot.docs.map((item) => ({
-          ...item.data(),
-          id: item.id,
-        })) as TeacherAssignment[]
-      );
-    }
     return availablePeriods;
   };
 
@@ -202,6 +186,7 @@ export default function AdminTeachersPage() {
     const departmentId = departments[0]?.id ?? "";
 
     setEditing(null);
+    setCreationId(crypto.randomUUID());
     setForm({
       ...createEmptyForm(),
       ...resetScope(departmentId),
@@ -214,6 +199,7 @@ export default function AdminTeachersPage() {
     setEditing(teacher);
 
     setForm({
+      ...createEmptyForm(),
       displayName: teacher.displayName ?? "",
       email: teacher.email ?? "",
       employeeId: teacher.employeeId ?? "",
@@ -240,6 +226,7 @@ export default function AdminTeachersPage() {
 
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (loading) return;
 
     if (!firebaseReady) {
       toast.error("Firebase is not configured.");
@@ -261,10 +248,11 @@ export default function AdminTeachersPage() {
     if (
       form.expectedStudents.trim() === "" ||
       !Number.isSafeInteger(expectedStudents) ||
-      expectedStudents < 0
+      expectedStudents < (editing ? 0 : 1) || (!editing && expectedStudents > 10000)
     ) {
       toast.error(
-        "Expected Number of Students must be a whole number of 0 or greater."
+        editing ? "Expected Number of Students must be a whole number of 0 or greater."
+          : "Expected students must be a whole number between 1 and 10000."
       );
       return;
     }
@@ -320,18 +308,28 @@ export default function AdminTeachersPage() {
             : "Teacher updated"
         );
       } else {
-        const created = await addDoc(collection(db, "teachers"), {
-          ...payload,
-          createdAt: Date.now(),
-          photoURL: null,
+        const response = await authenticatedFetch("/api/admin/teachers", {
+          method: "POST",
+          body: JSON.stringify({
+            creationId,
+            teacher: payload,
+            setup: {
+              semester: form.semester,
+              academicYear: form.academicYear,
+              subjectId: form.setupSubjectId || (form.subjectIds.length === 1 ? form.subjectIds[0] : ""),
+              programId: form.setupProgramId || (form.programIds.length === 1 ? form.programIds[0] : ""),
+              yearLevel: form.setupYearLevel || (form.yearLevels.length === 1 ? form.yearLevels[0] : ""),
+              section: form.setupSection,
+            },
+          }),
         });
-
-        teacherId = created.id;
-        toast.success("Teacher created");
+        const result = await readApiResponse<{ id: string; setupId: string }>(response);
+        teacherId = result.id;
+        toast.success("Teacher and assignment setup created");
       }
 
-      void recordActivity(
-        editing ? "teacher_updated" : "teacher_created",
+      if (editing) void recordActivity(
+        "teacher_updated",
         {
           teacherId,
           departmentId: form.departmentId,
@@ -428,13 +426,14 @@ export default function AdminTeachersPage() {
         action={
           <>
             <AssignmentWorkflow
+              mode="setups"
               teachers={teachers}
               subjects={subjects}
               programs={programs}
               departments={departments}
               periods={periods}
-              students={students}
-              assignments={assignments}
+              students={[]}
+              assignments={[]}
               onLoadContext={loadAssignmentContext}
             />
             <button onClick={openNew} className="btn-primary">
@@ -591,7 +590,8 @@ export default function AdminTeachersPage() {
           >
             <input
               type="number"
-              min="0"
+              min={editing ? 0 : 1}
+              max={editing ? undefined : 10000}
               step="1"
               required
               inputMode="numeric"
@@ -607,6 +607,21 @@ export default function AdminTeachersPage() {
             />
           </FormField>
 
+          {!editing && <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Semester">
+              <select aria-label="Teacher setup semester" required value={form.semester}
+                onChange={(event) => setForm({ ...form, semester: event.target.value as TeacherForm["semester"] })} className={inputCls}>
+                <option value="1st">1st semester</option>
+                <option value="2nd">2nd semester</option>
+                <option value="summer">Summer</option>
+              </select>
+            </FormField>
+            <FormField label="Academic year">
+              <input aria-label="Teacher setup academic year" required pattern="[0-9]{4}-[0-9]{4}" placeholder="2026-2027"
+                value={form.academicYear} onChange={(event) => setForm({ ...form, academicYear: event.target.value })} className={inputCls} />
+            </FormField>
+          </div>}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="Department">
               <select
@@ -616,6 +631,8 @@ export default function AdminTeachersPage() {
                   setForm({
                     ...form,
                     ...resetScope(event.target.value),
+                    setupSubjectId: "",
+                    setupProgramId: "",
                   })
                 }
                 className={inputCls}
@@ -662,6 +679,7 @@ export default function AdminTeachersPage() {
               setForm({
                 ...form,
                 subjectIds,
+                setupSubjectId: subjectIds.includes(form.setupSubjectId) ? form.setupSubjectId : "",
               })
             }
           />
@@ -669,7 +687,7 @@ export default function AdminTeachersPage() {
           <CheckList
             label="Assigned Programs"
             values={form.programIds}
-            options={departmentPrograms.map((program) => ({
+            options={departmentPrograms.filter((program) => editing || program.status === "active").map((program) => ({
               id: program.id,
               label: `${program.code} - ${program.name}`,
             }))}
@@ -677,6 +695,7 @@ export default function AdminTeachersPage() {
               setForm({
                 ...form,
                 programIds,
+                setupProgramId: programIds.includes(form.setupProgramId) ? form.setupProgramId : "",
               })
             }
           />
@@ -692,6 +711,7 @@ export default function AdminTeachersPage() {
               setForm({
                 ...form,
                 yearLevels,
+                setupYearLevel: yearLevels.includes(form.setupYearLevel) ? form.setupYearLevel : "",
               })
             }
           />
@@ -712,6 +732,46 @@ export default function AdminTeachersPage() {
               className={inputCls}
             />
           </FormField>
+
+          {!editing && <fieldset className="border-t border-slate-200 pt-4 dark:border-slate-800">
+            <legend className="px-1 text-sm font-semibold">Initial assignment setup</legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="Subject">
+                <select aria-label="Teacher setup subject" required className={inputCls}
+                  value={form.setupSubjectId || (form.subjectIds.length === 1 ? form.subjectIds[0] : "")}
+                  onChange={(event) => setForm({ ...form, setupSubjectId: event.target.value })}>
+                  <option value="">Select subject</option>
+                  {departmentSubjects.filter((item) => form.subjectIds.includes(item.id)).map((item) =>
+                    <option key={item.id} value={item.id}>{formatSubjectLabel(item)}</option>)}
+                </select>
+              </FormField>
+              <FormField label="Program">
+                <select aria-label="Teacher setup program" required className={inputCls}
+                  value={form.setupProgramId || (form.programIds.length === 1 ? form.programIds[0] : "")}
+                  onChange={(event) => setForm({ ...form, setupProgramId: event.target.value })}>
+                  <option value="">Select program</option>
+                  {departmentPrograms.filter((item) => form.programIds.includes(item.id) && item.status === "active").map((item) =>
+                    <option key={item.id} value={item.id}>{item.code}</option>)}
+                </select>
+              </FormField>
+              <FormField label="Year level">
+                <select aria-label="Teacher setup year level" required className={inputCls}
+                  value={form.setupYearLevel || (form.yearLevels.length === 1 ? form.yearLevels[0] : "")}
+                  onChange={(event) => setForm({ ...form, setupYearLevel: event.target.value })}>
+                  <option value="">Select year</option>
+                  {form.yearLevels.map((year) => <option key={year} value={year}>{year}</option>)}
+                </select>
+              </FormField>
+              <FormField label="Section">
+                <input aria-label="Teacher setup section" required maxLength={100} list="teacher-initial-sections"
+                  value={form.setupSection} onChange={(event) => setForm({ ...form, setupSection: event.target.value })} className={inputCls} />
+                <datalist id="teacher-initial-sections">
+                  {form.sections.split(",").map((section) => section.trim()).filter(Boolean).map((section) =>
+                    <option key={section} value={section} />)}
+                </datalist>
+              </FormField>
+            </div>
+          </fieldset>}
 
           <div className="flex justify-end gap-2 pt-2">
             <button

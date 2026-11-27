@@ -55,6 +55,7 @@ import type {
 import toast from "react-hot-toast";
 import { fmtDateTime } from "@/lib/utils-extras";
 import { formatSubjectLabel } from "@/lib/utils";
+import { AssignmentWorkflow } from "@/components/admin/assignment-workflow";
 import { studentMatchesAssignmentScope } from "@/lib/assignment-scope";
 import { effectivePeriodStatus } from "@/lib/periods";
 
@@ -808,9 +809,21 @@ export default function AdminAssignmentsPage() {
         title="Teacher Assignments"
         description="Manage teacher assignments and track student evaluation completion."
         action={
-          <Link href="/admin/teachers" className="btn-primary">
-            <Settings2 className="h-4 w-4" /> Manage teacher setups
-          </Link>
+          <>
+            <Link href="/admin/teachers" className="btn-secondary">
+              <Settings2 className="h-4 w-4" /> Manage teacher setups
+            </Link>
+            <AssignmentWorkflow
+              mode="bulk"
+              teachers={teachers}
+              subjects={subjects}
+              programs={programs}
+              departments={depts}
+              periods={periods}
+              students={students}
+              assignments={assigns}
+            />
+          </>
         }
       />
 

@@ -13,6 +13,10 @@ export function setupMatchesPeriod(
   period: EvaluationPeriod,
 ) {
   return (
+    ["1st", "2nd", "summer"].includes(setup.semester) &&
+    typeof setup.academicYear === "string" &&
+    /^\d{4}-\d{4}$/.test(setup.academicYear) &&
+    Number(setup.academicYear.slice(5)) === Number(setup.academicYear.slice(0, 4)) + 1 &&
     setup.semester === period.semester &&
     setup.academicYear === period.academicYear
   );

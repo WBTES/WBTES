@@ -46,6 +46,7 @@ type Props = {
   periods: EvaluationPeriod[];
   students: AppUser[];
   assignments: TeacherAssignment[];
+  mode?: "setups" | "bulk" | "all";
   onLoadContext?: (panel: "setups" | "bulk") => Promise<EvaluationPeriod[]>;
 };
 type Form = Pick<
@@ -69,6 +70,7 @@ export function AssignmentWorkflow({
   periods,
   students,
   assignments,
+  mode = "all",
   onLoadContext,
 }: Props) {
   const [panel, setPanel] = React.useState<"setups" | "bulk" | null>(null);
@@ -343,22 +345,22 @@ export function AssignmentWorkflow({
 
   return (
     <>
-      <button
+      {mode !== "bulk" && <button
         type="button"
         onClick={() => void openPanel("setups")}
         disabled={loading || busy}
         className="btn-secondary"
       >
         <Settings2 className="h-4 w-4" /> Assignment setup
-      </button>
-      <button
+      </button>}
+      {mode !== "setups" && <button
         type="button"
         onClick={() => void openPanel("bulk")}
         disabled={loading || busy}
         className="btn-secondary"
       >
         <UsersRound className="h-4 w-4" /> Bulk assign
-      </button>
+      </button>}
       <Modal
         open={panel === "setups"}
         onClose={() => !busy && setPanel(null)}

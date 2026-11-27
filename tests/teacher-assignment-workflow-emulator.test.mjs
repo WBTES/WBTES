@@ -65,6 +65,7 @@ deps["@/lib/server/assignment-setups"] = load(
 );
 const setups = load("app/api/admin/assignment-setups/route.ts", deps);
 const bulk = load("app/api/admin/assignments/bulk/route.ts", deps);
+const teacherCreate = load("app/api/admin/teachers/route.ts", deps);
 const form = {
   teacherId: "teacher",
   subjectId: "subject",
@@ -130,6 +131,7 @@ beforeEach(async () => {
     "teacherAssignments",
     "users",
     "teachers",
+    "departments",
     "subjects",
     "programs",
     "evaluationPeriods",
@@ -140,6 +142,7 @@ beforeEach(async () => {
     "activityLogs",
   ])
     await db.recursiveDelete(db.collection(name));
+  await db.collection("departments").doc("dept").set({ name: "CABAIT", code: "CABAIT" });
   await db
     .collection("teachers")
     .doc("teacher")
@@ -685,4 +688,142 @@ test("invalid setup fields and academic scopes fail without creating partial con
     );
   }
   assert.equal((await db.collection("teacherAssignmentSetups").get()).size, 0);
+});
+
+function teacherCreation() {
+  return {
+    creationId: "b4730be7-c76f-49ee-b9bb-1ca7c8e965d1",
+    teacher: {
+      displayName: "New Teacher", email: "teacher@example.test", employeeId: "EMP-1",
+      departmentId: "dept", subjectIds: ["subject", "other-subject"], programIds: ["bsit"],
+      yearLevels: ["3rd", "4th"], sections: ["A", "B"], status: "active", expectedStudents: 83,
+    },
+    setup: { subjectId: "subject", programId: "bsit", yearLevel: "3rd", section: "A", semester: "1st", academicYear: "2026-2027" },
+  };
+}
+const createTeacher = (body = teacherCreation(), role = "admin") =>
+  teacherCreate.POST(request("/api/admin/teachers", body, "POST", role));
+
+test("Add teacher atomically saves the initial semester setup and it is ready for matching bulk assignment", async () => {
+  const body = teacherCreation();
+  const response = await createTeacher(body);
+  assert.equal(response.status, 201, JSON.stringify(await response.clone().json()));
+  const result = await response.json();
+  assert.equal(result.id, body.creationId);
+  const teacher = (await db.collection("teachers").doc(result.id).get()).data();
+  assert.equal(teacher.displayName, "New Teacher");
+  assert.equal(teacher.expectedStudents, 83);
+  assert.equal(Object.hasOwn(teacher, "semester"), false, "Semester belongs to the class setup, not the whole teacher");
+  const saved = await db.collection("teacherAssignmentSetups").doc(result.setupId).get();
+  const setup = { ...saved.data(), id: saved.id };
+  assert.equal(setup.semester, "1st");
+  assert.equal(setup.academicYear, "2026-2027");
+  assert.equal(setup.teacherId, result.id);
+  assert.equal(setup.expectedStudents, 83);
+  assert.equal((await db.collection("teacherAssignmentSetups").get()).size, 1, "Broad profile selections must not create a Cartesian product of classes");
+  const created = await createBulk([await selection(setup)]);
+  assert.equal(created.status, 200, JSON.stringify(await created.clone().json()));
+  const assignment = (await db.collection("teacherAssignments").get()).docs[0].data();
+  assert.equal(assignment.teacherId, result.id);
+  assert.deepEqual(assignment.studentIds.sort(), ["student-0", "student-1", "student-2", "student-3"]);
+  assert.equal(assignment.targetStudentCount, 83);
+});
+
+test("concurrent saves and lost-response retries create one teacher and one initial setup", async () => {
+  const statuses = await Promise.all(Array.from({ length: 3 }, async () => (await createTeacher()).status));
+  assert.deepEqual(statuses.sort(), [200, 200, 201]);
+  assert.equal((await db.collection("teachers").get()).size, 2);
+  assert.equal((await db.collection("teacherAssignmentSetups").get()).size, 1);
+  const changed = teacherCreation(); changed.teacher.displayName = "Different content";
+  assert.equal((await createTeacher(changed)).status, 409);
+  assert.equal((await db.collection("teachers").doc(changed.creationId).get()).data().displayName, "New Teacher");
+});
+
+test("invalid Add teacher semester, class and profile data never leaves a partial teacher or setup", async () => {
+  const mutations = [
+    (body) => body.setup.semester = "wrong",
+    (body) => body.setup.academicYear = "2026-2028",
+    (body) => body.setup.academicYear = "",
+    (body) => body.setup.section = "",
+    (body) => body.setup.section = "C",
+    (body) => body.setup.yearLevel = "2nd",
+    (body) => body.setup.subjectId = "missing",
+    (body) => body.setup.programId = "missing",
+    (body) => body.teacher.expectedStudents = 0,
+    (body) => body.teacher.expectedStudents = true,
+    (body) => body.teacher.expectedStudents = 10001,
+    (body) => body.teacher.expectedStudents = 1.5,
+    (body) => body.teacher.email = "invalid",
+    (body) => body.teacher.subjectIds = ["missing"],
+    (body) => body.teacher.subjectIds = ["subject", "subject"],
+    (body) => body.teacher.programIds = [],
+    (body) => body.teacher.yearLevels = ["5th"],
+    (body) => body.teacher.departmentId = "missing",
+    (body) => body.teacher.departmentId = "invalid/path/id",
+    (body) => body.creationId = "bad/id",
+  ];
+  for (const mutate of mutations) {
+    const body = teacherCreation(); mutate(body);
+    const response = await createTeacher(body);
+    assert.equal(response.status, 400, JSON.stringify(await response.clone().json()));
+  }
+  assert.equal((await db.collection("teachers").get()).size, 1);
+  assert.equal((await db.collection("teacherAssignmentSetups").get()).size, 0);
+});
+
+test("Add teacher validates every selected department reference before writing either record", async () => {
+  await db.collection("subjects").doc("other-subject").update({ departmentId: "other" });
+  assert.equal((await createTeacher()).status, 400);
+  await db.collection("subjects").doc("other-subject").update({ departmentId: "dept" });
+  await db.collection("programs").doc("bsit").update({ status: "inactive" });
+  assert.equal((await createTeacher()).status, 400);
+  assert.equal((await db.collection("teachers").get()).size, 1);
+  assert.equal((await db.collection("teacherAssignmentSetups").get()).size, 0);
+});
+
+test("an inactive teacher gets an inactive initial setup without changing existing records", async () => {
+  const body = teacherCreation(); body.teacher.status = "inactive";
+  const response = await createTeacher(body);
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  assert.equal((await db.collection("teachers").doc(result.id).get()).data().status, "inactive");
+  const setup = { ...(await db.collection("teacherAssignmentSetups").doc(result.setupId).get()).data(), id: result.setupId };
+  assert.equal(setup.active, false);
+  assert.equal((await createBulk([await selection(setup)])).status, 409);
+  assert.equal((await db.collection("teacherAssignments").get()).size, 0);
+});
+
+test("only administrators can save teachers with an initial setup and unknown payload fields are discarded", async () => {
+  for (const role of ["student", "hr", "department_head"]) assert.equal((await createTeacher(teacherCreation(), role)).status, 403);
+  assert.equal((await db.collection("teacherAssignmentSetups").get()).size, 0);
+  const body = teacherCreation(); body.teacher.role = "admin"; body.teacher.createdAt = -1; body.setup.teacherId = "teacher"; body.setup.expectedStudents = 999;
+  const response = await createTeacher(body); assert.equal(response.status, 201);
+  const { id, setupId } = await response.json();
+  const teacher = (await db.collection("teachers").doc(id).get()).data();
+  const setup = (await db.collection("teacherAssignmentSetups").doc(setupId).get()).data();
+  assert.equal(teacher.role, undefined);
+  assert.ok(teacher.createdAt > 0);
+  assert.equal(setup.teacherId, id);
+  assert.equal(setup.expectedStudents, 83);
+});
+
+test("Daguna assigned to 1st semester cannot be mixed with 2nd-semester teachers in bulk assignment", async () => {
+  const body = teacherCreation(); body.teacher.displayName = "Ma'am Daguna";
+  const response = await createTeacher(body); assert.equal(response.status, 201);
+  const { id, setupId } = await response.json();
+  const daguna = { ...(await db.collection("teacherAssignmentSetups").doc(setupId).get()).data(), id: setupId };
+  const other = await save({ semester: "2nd" });
+  const mixed = await createBulk([await selection(daguna), await selection(other)]);
+  assert.equal(mixed.status, 409);
+  assert.equal((await db.collection("teacherAssignments").get()).size, 0, "A rejected mixed-semester batch must not partially assign Daguna");
+  assert.equal((await createBulk([await selection(daguna)])).status, 200);
+  const firstSemester = await db.collection("teacherAssignments").where("periodId", "==", "period").get();
+  assert.deepEqual(firstSemester.docs.map((doc) => doc.data().teacherId), [id]);
+  await db.collection("evaluationPeriods").doc("second-period").set({
+    semester: "2nd", academicYear: "2026-2027", status: "open", startDate: Date.now() - 60000, endDate: Date.now() + 3600000,
+  });
+  assert.equal((await createBulk([await selection(daguna)], "second-period")).status, 409);
+  assert.equal((await createBulk([await selection(other)], "second-period")).status, 200);
+  const secondSemester = await db.collection("teacherAssignments").where("periodId", "==", "second-period").get();
+  assert.deepEqual(secondSemester.docs.map((doc) => doc.data().teacherId), ["teacher"]);
 });

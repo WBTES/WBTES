@@ -116,9 +116,11 @@ flowchart TD
 ```mermaid
 flowchart TD
     A[Administrator opens Teachers then Assignment setup] --> B[Select teacher, configured subject, semester and academic year]
+    P[Add teacher with semester, academic year and initial class] --> Q[Save teacher and initial setup atomically]
+    Q --> D
     B --> C[Set expected students, program, year level and section]
     C --> D[Save independent teacher-class setup]
-    D --> E[On Teachers open Bulk assign and select evaluation period]
+    D --> E[On Assignments open Bulk assign and select evaluation period]
     E --> F[Match saved setups to semester and academic year]
     F --> G[Filter by configured program, year and section]
     G --> H[Select setups and review matching active student accounts]
